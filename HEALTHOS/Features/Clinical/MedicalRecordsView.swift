@@ -155,7 +155,9 @@ public struct MedicalRecordsView: View {
         .sheet(isPresented: $showAddSheet) {
             NavigationStack {
                 Form {
-                    TextField("Record Title", text: $title).accessibilityIdentifier("recordTitleField")
+                    TextField("Record Title", text: $title)
+                        .autocorrectionDisabled(true)
+                        .accessibilityIdentifier("recordTitleField")
                     Picker("Category", selection: $category) {
                         ForEach(MedicalRecordCategory.allCases) { c in Text(c.displayName).tag(c) }
                     }

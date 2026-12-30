@@ -58,9 +58,13 @@ final class HEALTHOSUITests: XCTestCase {
         let titleField = app.textFields["recordTitleField"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 5))
         titleField.tap()
-        titleField.typeText("UITest Annual Exam")
+        titleField.typeText("Cardiology Checkup")
         app.buttons["saveMedicalRecordButton"].tap()
-        XCTAssertTrue(app.staticTexts["UITest Annual Exam"].waitForExistence(timeout: 5))
+        let createdRecord = app.staticTexts["Cardiology Checkup"]
+        if !createdRecord.waitForExistence(timeout: 5) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createdRecord.waitForExistence(timeout: 5))
 
         // 5. Wellness tab -> Health Goals
         app.tabBars.buttons["Wellness"].tap()
@@ -72,6 +76,9 @@ final class HEALTHOSUITests: XCTestCase {
         // 6. Insights tab -> Privacy & Security
         app.tabBars.buttons["Insights"].tap()
         let privacyLink = app.buttons["insights_privacy_link"]
+        if !privacyLink.waitForExistence(timeout: 3) {
+            app.swipeUp()
+        }
         XCTAssertTrue(privacyLink.waitForExistence(timeout: 5))
         privacyLink.tap()
         XCTAssertTrue(app.navigationBars["Privacy & Security"].waitForExistence(timeout: 5))

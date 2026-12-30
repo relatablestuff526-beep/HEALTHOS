@@ -67,17 +67,21 @@ jobs:
               if "iOS" not in runtime:
                   continue
               for d in devices:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-                      candidates.append((runtime, d["name"], d["udid"]))
+                  name = d.get("name", "")
+                  if d.get("isAvailable") and "iPhone" in name:
+                      priority = 0 if "SE" in name else 1
+                      candidates.append((runtime, priority, name, d["udid"]))
           candidates.sort(reverse=True)
           if not candidates:
               sys.exit("No available iPhone simulator found")
-          print(candidates[0][2])
+          print(candidates[0][3])
           EOF
           )
           echo "SIM_ID=$SIM_ID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$SIM_ID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
+          xcrun simctl spawn "$SIM_ID" defaults write com.apple.Preferences KeyboardAutocorrection -bool false || true
+          xcrun simctl spawn "$SIM_ID" defaults write com.apple.Preferences KeyboardPrediction -bool false || true
 
       - name: Run Full Automated Test Suite (Release Gate)
         run: |

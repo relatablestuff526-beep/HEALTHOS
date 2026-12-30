@@ -243,7 +243,8 @@ public final class HealthDataStore: ObservableObject {
 
     // MARK: - Medical Records & Encrypted Documents
 
-    public func addMedicalRecord(_ record: MedicalRecord, attachmentData: Data? = nil, originalFileName: String? = nil) throws {
+    @discardableResult
+    public func addMedicalRecord(_ record: MedicalRecord, attachmentData: Data? = nil, originalFileName: String? = nil) throws -> MedicalRecord {
         var mutable = record
         if let attachmentData, let originalFileName {
             let stored = try storage.saveDocument(data: attachmentData, fileName: originalFileName)
@@ -251,6 +252,7 @@ public final class HealthDataStore: ObservableObject {
         }
         snapshot.medicalRecords.insert(mutable, at: 0)
         commit(auditKind: .recordAdded, category: "MedicalRecords", summary: "Added encrypted medical record (\(record.category.rawValue)).")
+        return mutable
     }
 
     public func updateMedicalRecord(_ record: MedicalRecord) {
@@ -288,8 +290,7 @@ public final class HealthDataStore: ObservableObject {
             tags: ["OCR", isPDF ? "PDF" : "Scan"],
             source: .imported(fileName: fileName, importedAt: Date())
         )
-        try addMedicalRecord(record, attachmentData: data, originalFileName: fileName)
-        return record
+        return try addMedicalRecord(record, attachmentData: data, originalFileName: fileName)
     }
 
     // MARK: - Labs

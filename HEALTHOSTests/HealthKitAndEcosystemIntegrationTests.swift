@@ -74,9 +74,10 @@ final class HealthKitAndEcosystemIntegrationTests: XCTestCase {
 
         XCTAssertTrue(record.ocrExtractedText.contains("Cardiology Consult"))
         XCTAssertTrue(record.ocrExtractedText.contains("Sinus rhythm"))
-        XCTAssertNotNil(record.attachmentFileName)
+        let storedFileName = try XCTUnwrap(record.attachmentFileName)
+        XCTAssertEqual(store.snapshot.medicalRecords.first?.attachmentFileName, storedFileName)
 
-        let decrypted = try store.storage.loadDocument(storedFileName: record.attachmentFileName!)
+        let decrypted = try store.storage.loadDocument(storedFileName: storedFileName)
         XCTAssertEqual(decrypted, pdfData)
     }
 
