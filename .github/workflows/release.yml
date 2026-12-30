@@ -1,0 +1,177 @@
+name: Release IPA
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g., v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-package-release:
+    name: Build, Test, Archive & Publish Unsigned IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Determine Release Tag
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "TAG=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "IPA_NAME=HEALTHOS-${TAG}.ipa" >> "$GITHUB_OUTPUT"
+          echo "Release Tag: ${TAG}"
+
+      - name: Inspect Xcode Environment
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          XCODEGEN_BIN=$(find /tmp/xcodegen -type f -name xcodegen -perm +111 | head -n 1)
+          chmod +x "$XCODEGEN_BIN"
+          echo "$(dirname "$XCODEGEN_BIN")" >> "$GITHUB_PATH"
+          "$XCODEGEN_BIN" --version
+
+      - name: Generate Xcode Project
+        run: |
+          xcodegen generate
+
+      - name: Select Available iOS Simulator
+        id: sim
+        run: |
+          SIM_ID=$(python3 - <<'EOF'
+          import json, subprocess, sys
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit("No available iPhone simulator found")
+          print(candidates[0][2])
+          EOF
+          )
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+
+      - name: Run Full Automated Test Suite (Release Gate)
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project HEALTHOS.xcodeproj \
+            -scheme HEALTHOS \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.SIM_ID }}" \
+            -resultBundlePath ReleaseTestResults.xcresult \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Summarize Release Gate Test Results
+        run: |
+          xcrun xcresulttool get test-results summary --path ReleaseTestResults.xcresult | tee test-summary.txt
+
+      - name: Archive Release Application (iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project HEALTHOS.xcodeproj \
+            -scheme HEALTHOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/HEALTHOS.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package & Validate Unsigned IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/HEALTHOS.xcarchive/Products/Applications/HEALTHOS.app build/ipa/Payload/
+          (cd build/ipa && zip -r -q "../../${{ steps.version.outputs.IPA_NAME }}" Payload)
+          chmod +x scripts/validate_ipa.sh
+          ./scripts/validate_ipa.sh "${{ steps.version.outputs.IPA_NAME }}"
+          shasum -a 256 "${{ steps.version.outputs.IPA_NAME }}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh "${{ steps.version.outputs.IPA_NAME }}"
+
+      - name: Generate Release Notes
+        run: |
+          IPA_FILE="${{ steps.version.outputs.IPA_NAME }}"
+          IPA_BYTES=$(wc -c < "$IPA_FILE" | tr -d ' ')
+          IPA_SHA=$(awk '{print $1}' SHA256SUMS.txt)
+          cat <<EOF > Release-Notes.md
+          # HEALTHOS ${{ steps.version.outputs.TAG }}
+
+          Comprehensive native iOS 17+ personal health information, medical records, and wearable analytics platform.
+
+          ## Highlights
+          - **25 Complete Subsystems:** Health Dashboard, Cardiac, Respiratory, Sleep, Blood Pressure, Medical Records (PDFKit + Vision OCR), Laboratory Management, Medications, Fitness, Nutrition & Hydration, Hearing, Mobility, Mental Wellness Journaling, Allergies & Immunizations, Appointments & Providers, Emergency ICE Profile, Health Analytics, Unified Timeline, Health Goals, Import/Export (JSON, AES-256-GCM Backup, CSV, HL7 FHIR R4, Clinical PDF), Offline Research Library, Dashboard Customization, Notifications Center, Privacy & Security, and Apple Ecosystem Integration (HealthKit, EventKit, WidgetKit, App Intents/Shortcuts).
+          - **Local-First & Privacy-First:** AES-256-GCM encrypted on-device storage, Keychain master key, biometric lock support, PHI-redacted logging, zero telemetry, zero external backend.
+          - **Strict Data Provenance:** Every measurement is attributed to HealthKit, Imported, User Entered, or clearly labeled Educational Sample Data.
+
+          ## Verification & Artifact Details
+          - **Bundle Identifier:** \`com.healthos.app\` (Widget Extension: \`com.healthos.app.widgets\`)
+          - **Minimum iOS:** 17.0
+          - **IPA Filename:** \`${IPA_FILE}\`
+          - **IPA Size:** ${IPA_BYTES} bytes
+          - **SHA-256:** \`${IPA_SHA}\`
+
+          ## Important Unsigned IPA Notice
+          This IPA is compiled in **Release** configuration for \`iphoneos\` and packaged as an **unsigned IPA** because no Apple Developer Program certificate or provisioning profile is configured in CI. It is **not** directly installable on a standard iOS device without compatible code signing or sideloading (for example, via Xcode, AltStore, Sideloadly, or your own Apple Developer signing identity).
+          EOF
+          cat Release-Notes.md
+
+      - name: Ensure Release Tag Exists
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          TAG="${{ steps.version.outputs.TAG }}"
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "HEALTHOS ${TAG}"
+            git push origin "$TAG"
+          fi
+
+      - name: Publish GitHub Release with Verified Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.TAG }}"
+          IPA_FILE="${{ steps.version.outputs.IPA_NAME }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA_FILE" SHA256SUMS.txt Release-Notes.md --clobber
+            gh release edit "$TAG" --notes-file Release-Notes.md
+          else
+            gh release create "$TAG" \
+              "$IPA_FILE" \
+              SHA256SUMS.txt \
+              Release-Notes.md \
+              --title "HEALTHOS ${TAG}" \
+              --notes-file Release-Notes.md
+          fi

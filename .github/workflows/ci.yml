@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build & Automated Tests (iOS)
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Inspect macOS & Xcode Environment
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          XCODEGEN_BIN=$(find /tmp/xcodegen -type f -name xcodegen -perm +111 | head -n 1)
+          chmod +x "$XCODEGEN_BIN"
+          echo "$(dirname "$XCODEGEN_BIN")" >> "$GITHUB_PATH"
+          "$XCODEGEN_BIN" --version
+
+      - name: Generate Xcode Project
+        run: |
+          xcodegen generate
+          ls -la HEALTHOS.xcodeproj
+
+      - name: Select Available iOS Simulator
+        id: sim
+        run: |
+          SIM_ID=$(python3 - <<'EOF'
+          import json, subprocess, sys
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit("No available iPhone simulator found")
+          print(candidates[0][2])
+          EOF
+          )
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_OUTPUT"
+          echo "Selected Simulator UDID: $SIM_ID"
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+
+      - name: Build Debug (iOS Simulator)
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project HEALTHOS.xcodeproj \
+            -scheme HEALTHOS \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.SIM_ID }}" \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Run Unit, Integration, Security, Performance & UI Tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project HEALTHOS.xcodeproj \
+            -scheme HEALTHOS \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.SIM_ID }}" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Summarize Test Results
+        if: always()
+        run: |
+          if [[ -d TestResults.xcresult ]]; then
+            xcrun xcresulttool get test-results summary --path TestResults.xcresult || true
+          fi
+
+      - name: Verify Release Compilation (iphoneos)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project HEALTHOS.xcodeproj \
+            -scheme HEALTHOS \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""

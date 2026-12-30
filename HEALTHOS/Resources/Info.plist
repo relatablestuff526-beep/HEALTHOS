@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>HEALTHOS</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>HEALTHOS uses Calendar access only when you explicitly add a medical appointment to your calendar.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>HEALTHOS uses Calendar access only when you explicitly add a medical appointment to your calendar.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>HEALTHOS uses the camera to scan paper medical records and lab reports for on-device OCR extraction.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>HEALTHOS uses Face ID to protect your local encrypted medical records and personal health analytics.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>HEALTHOS reads authorized Apple Health and Apple Watch measurements locally to power your personal vitals, sleep, cardiac, mobility, hearing, and workout analytics.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>HEALTHOS saves measurements you explicitly enter into Apple Health when you choose to sync them.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>HEALTHOS imports medical document images you select for on-device OCR text extraction.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>HEALTHOS uses Reminders access only when you choose to sync medication or follow-up checklists to Apple Reminders.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>HEALTHOS uses Reminders access only when you choose to sync medication or follow-up checklists to Apple Reminders.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Automatic</string>
+</dict>
+</plist>
